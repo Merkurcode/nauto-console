@@ -23,9 +23,16 @@ class Webhooks::WhapiGroupEventsJob < ApplicationJob
       process_status_event
     when 'groups'
       process_group_event
+    when 'channel'
+      process_channel_event
     else
       Rails.logger.info "[WHATSAPP GROUPS] Unhandled event type: #{@event_type}"
     end
+  end
+
+  def process_channel_event
+    status = @payload.dig('health', 'status', 'text')
+    Whatsapp::WhapiChannelHealthService.new(channel_id: @payload['channel_id'], status: status).perform
   end
 
   def process_status_event
