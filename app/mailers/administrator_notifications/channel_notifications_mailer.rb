@@ -23,4 +23,21 @@ class AdministratorNotifications::ChannelNotificationsMailer < AdministratorNoti
     subject = 'Your email inbox has been disconnected. Please update the credentials for SMTP/IMAP'
     send_notification(subject, action_url: inbox_url(inbox))
   end
+
+  def whapi_channel_disconnect(channel_id)
+    send_whapi_channel_notification("WhatsApp number disconnected from Whapi (#{channel_id})", channel_id)
+  end
+
+  def whapi_channel_reconnect(channel_id)
+    send_whapi_channel_notification("WhatsApp number reconnected to Whapi (#{channel_id})", channel_id)
+  end
+
+  private
+
+  def send_whapi_channel_notification(subject, channel_id)
+    recipients = ENV.fetch('WHAPI_ALERT_EMAILS', '').split(',').map(&:strip)
+    return if recipients.blank?
+
+    send_notification(subject, to: recipients, action_url: Whatsapp::WhapiChannelHealthService::PANEL_URL, meta: { 'channel_id' => channel_id })
+  end
 end
