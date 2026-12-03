@@ -24,8 +24,8 @@ class AdministratorNotifications::ChannelNotificationsMailer < AdministratorNoti
     send_notification(subject, action_url: inbox_url(inbox))
   end
 
-  def whapi_channel_disconnect(channel_id)
-    send_whapi_channel_notification("WhatsApp number disconnected from Whapi (#{channel_id})", channel_id)
+  def whapi_channel_disconnect(channel_id, reason = nil)
+    send_whapi_channel_notification("WhatsApp number disconnected from Whapi (#{channel_id})", channel_id, reason)
   end
 
   def whapi_channel_reconnect(channel_id)
@@ -34,10 +34,11 @@ class AdministratorNotifications::ChannelNotificationsMailer < AdministratorNoti
 
   private
 
-  def send_whapi_channel_notification(subject, channel_id)
+  def send_whapi_channel_notification(subject, channel_id, reason = nil)
     recipients = ENV.fetch('WHAPI_ALERT_EMAILS', '').split(',').map(&:strip)
     return if recipients.blank?
 
-    send_notification(subject, to: recipients, action_url: Whatsapp::WhapiChannelHealthService::PANEL_URL, meta: { 'channel_id' => channel_id })
+    send_notification(subject, to: recipients, action_url: Whatsapp::WhapiChannelHealthService::PANEL_URL,
+                               meta: { 'channel_id' => channel_id, 'reason' => reason })
   end
 end

@@ -31,8 +31,8 @@ class Webhooks::WhapiGroupEventsJob < ApplicationJob
   end
 
   def process_channel_event
-    status = @payload.dig('health', 'status', 'text')
-    Whatsapp::WhapiChannelHealthService.new(channel_id: @payload['channel_id'], status: status).perform
+    status = @payload.dig('health', 'status') || {}
+    Whatsapp::WhapiChannelHealthService.new(channel_id: @payload['channel_id'], status: status['text'], reason: status['reason']).perform
   end
 
   def process_status_event
