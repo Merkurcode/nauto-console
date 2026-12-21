@@ -35,8 +35,9 @@ class Appointment < ApplicationRecord
   validate :ended_at_after_scheduled_at
   validate :type_specific_fields
   validate :appointment_type_enabled
-  # Citas creadas o movidas por un Agent Bot (nauto-agents): la agenda real la lleva el negocio y un solo
-  # asesor responsable puede cubrir varias sucursales, así que no aplican el traslape ni el horario por asesor.
+  # Citas creadas o movidas por un Agent Bot (nauto-agents): por defecto la agenda real la lleva el negocio y un
+  # solo asesor puede cubrir varias sucursales, así que no aplican el traslape ni el horario por asesor
+  # (ver skip_advisor_checks? para la excepción por cliente).
   attr_accessor :skip_advisor_validations
 
   validate :no_overlapping_appointments, unless: :skip_advisor_checks?
@@ -102,10 +103,17 @@ class Appointment < ApplicationRecord
 
   private
 
-  # Sin traslape ni horario del asesor cuando: la crea o mueve un Agent Bot, la creó nauto-agents
-  # (additional_attributes.source) o la cita deja de estar agendada (cancelar, no-show, completar).
+  # Sin traslape ni horario del asesor cuando la cita deja de estar agendada (cancelar, no-show,
+  # completar) o cuando la crea o mueve un Agent Bot / nauto-agents (additional_attributes.source),
+  # salvo que el cliente pida validarlos (additional_attributes.enforce_advisor_checks, p. ej. Cegain:
+  # una sola asesora recibe las citas).
   def skip_advisor_checks?
-    skip_advisor_validations || !scheduled? || (additional_attributes || {})['source'] == 'nauto_agents'
+    return true unless scheduled?
+
+    attributes = additional_attributes || {}
+    return false if ActiveModel::Type::Boolean.new.cast(attributes['enforce_advisor_checks'])
+
+    skip_advisor_validations || attributes['source'] == 'nauto_agents'
   end
 
   def ended_at_after_scheduled_at
