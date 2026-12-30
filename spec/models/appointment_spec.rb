@@ -105,6 +105,83 @@ RSpec.describe Appointment do
     end
   end
 
+  describe 'traslape y horario del asesor en citas de un Agent Bot' do
+    let(:account) { create(:account) }
+    let(:owner)   { create(:user, account: account, role: :agent) }
+    let(:contact) { create(:contact, account: account) }
+    let(:at)      { Time.zone.parse('2026-06-08 10:00:00 UTC') }
+
+    def build_bot_appt(scheduled_at:, attributes: { 'source' => 'nauto_agents' }, status: 'scheduled')
+      Appointment.new(
+        account: account, contact: contact, owner_id: owner.id, scheduled_at: scheduled_at,
+        appointment_type: 'phone_call', phone_number: '+1234567890', status: status,
+        additional_attributes: attributes
+      ).tap { |appt| appt.skip_advisor_validations = true }
+    end
+
+    before { build_bot_appt(scheduled_at: at).save! }
+
+    it 'sin enforce_advisor_checks no valida traslape (comportamiento de Tu Imagen Dental)' do
+      expect(build_bot_appt(scheduled_at: at)).to be_valid
+    end
+
+    it 'sin enforce_advisor_checks no valida el horario del asesor' do
+      expect(build_bot_appt(scheduled_at: Time.zone.parse('2026-06-08 03:00:00 UTC'))).to be_valid
+    end
+
+    context 'con enforce_advisor_checks' do
+      let(:enforced) { { 'source' => 'nauto_agents', 'enforce_advisor_checks' => true } }
+
+      it 'rechaza el traslape con otra cita del mismo asesor' do
+        appt = build_bot_appt(scheduled_at: at, attributes: enforced)
+        expect(appt).not_to be_valid
+        expect(appt.errors[:scheduled_at]).to include('the advisor already has an appointment scheduled at this time')
+      end
+
+      it 'rechaza fuera del horario del asesor' do
+        appt = build_bot_appt(scheduled_at: Time.zone.parse('2026-06-08 03:00:00 UTC'), attributes: enforced)
+        expect(appt).not_to be_valid
+        expect(appt.errors[:scheduled_at]).to include('the appointment time is outside the advisor working hours')
+      end
+
+      it 'acepta otra hora libre dentro del horario' do
+        expect(build_bot_appt(scheduled_at: at + 2.hours, attributes: enforced)).to be_valid
+      end
+
+      context 'con una cita de 12:00 a 12:30' do
+        let(:noon) { at + 2.hours }
+
+        before { build_bot_appt(scheduled_at: noon).tap { |appt| appt.ended_at = noon + 30.minutes }.save! }
+
+        def appt_between(from, to)
+          build_bot_appt(scheduled_at: from, attributes: enforced).tap { |appt| appt.ended_at = to }
+        end
+
+        it 'acepta la que empieza justo cuando termina la otra' do
+          expect(appt_between(noon + 30.minutes, noon + 60.minutes)).to be_valid
+        end
+
+        it 'acepta la que termina justo cuando empieza la otra' do
+          expect(appt_between(noon - 30.minutes, noon)).to be_valid
+        end
+
+        it 'rechaza la que se encima en parte' do
+          expect(appt_between(noon + 15.minutes, noon + 45.minutes)).not_to be_valid
+          expect(appt_between(noon - 15.minutes, noon + 15.minutes)).not_to be_valid
+        end
+
+        it 'rechaza una sin hora de fin a la misma hora o dentro de la otra' do
+          expect(build_bot_appt(scheduled_at: noon, attributes: enforced)).not_to be_valid
+          expect(build_bot_appt(scheduled_at: noon + 15.minutes, attributes: enforced)).not_to be_valid
+        end
+      end
+
+      it 'no revalida al cancelar' do
+        expect(build_bot_appt(scheduled_at: at, attributes: enforced, status: 'cancelled')).to be_valid
+      end
+    end
+  end
+
   describe 'callbacks' do
     describe 'access_token generation' do
       let(:contact) { create(:contact) }
