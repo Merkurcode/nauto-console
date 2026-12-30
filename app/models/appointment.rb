@@ -191,7 +191,11 @@ class Appointment < ApplicationRecord
       .kept
       .where(owner_id: owner_id, status: [:scheduled, :in_progress])
       .where.not(id: id)
-      .where('scheduled_at <= ? AND COALESCE(ended_at, scheduled_at) >= ?', appt_end, scheduled_at)
+      # Citas seguidas (una termina 10:30, otra empieza 10:30) no chocan; a la misma hora sí, aunque no tengan fin.
+      .where(
+        '(scheduled_at < :finish AND COALESCE(ended_at, scheduled_at) > :start) OR scheduled_at = :start',
+        start: scheduled_at, finish: appt_end
+      )
       .exists?
 
     errors.add(:scheduled_at, 'the advisor already has an appointment scheduled at this time') if conflicting
